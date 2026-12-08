@@ -78,7 +78,7 @@ pago na hora, já pagou depois e quanto falta; os pagamentos destas contas e, à
 antigas), *Cobrar* e *Receber*. **Cobrar** gera o extrato com a marca: o que consumiu, quando, quanto, os
 pagamentos já feitos nas contas cobradas e o total em aberto, com a **chave Pix** (Ajustes → Cobrança do fiado)
 — *Enviar imagem (WhatsApp)*, *Imprimir / PDF* (A4) ou *Texto* (a chave fica sozinha numa linha para copiar).
-**Receber**: o cliente pode pagar **só uma parte** — toque no valor e ponha quanto pagou; abate das contas
+**Abater**: o cliente pode dar **qualquer valor** (o teclado já abre: "Quanto pagou?"; *Pagou tudo* quita) — toque no valor e ponha quanto pagou; abate das contas
 mais antigas e o resto continua no fiado. O recebido entra no caixa do dia em que foi pago, na forma
 escolhida; o aviso tem *Desfazer*.
 Item tirado de uma comanda e conta cancelada ficam registrados com quem fez.
