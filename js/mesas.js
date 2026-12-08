@@ -1391,10 +1391,10 @@
           h('div', { class: 'fia-acoes' },
             h('a', { class: 'btn mini', href: hrefCliente(g.k) }, P.UI.icone('relatorio'), 'Consumo'),
             h('button', { type: 'button', class: 'btn mini', onClick: () => cobrar(g) }, P.UI.icone('upload'), 'Cobrar'),
-            h('button', { type: 'button', class: 'btn mini primario', onClick: () => receber(g) }, P.UI.icone('dinheiro'), 'Receber')));
+            h('button', { type: 'button', class: 'btn mini primario', onClick: () => receber(g) }, P.UI.icone('dinheiro'), 'Abater')));
       })));
       corpo.appendChild(h('div', { class: 'dica' }, 'Consumo: tudo o que o cliente consumiu, conta por conta, e o que já pagou. Cobrar: extrato para mandar no WhatsApp (imagem, PDF ou texto). ' +
-        'Receber: dar baixa — se pagou só uma parte, troque o valor; abate das contas mais antigas e o resto continua no fiado.'));
+        'Abater: ponha quanto a pessoa deu (qualquer valor) — abate do total que ela deve, das contas mais antigas, e o resto continua no fiado.'));
     }
     view.append(subnavMesas('fiado'), corpo);
     desenhar();
@@ -1427,7 +1427,7 @@
           h('small', { class: 'fia-sub' }, g ? d.contas.length + (d.contas.length === 1 ? ' conta em aberto' : ' contas em aberto') + (pagoTot ? ' · já pagou ' + P.brl(pagoTot) + ' delas' : '') : 'tudo pago')),
         g ? h('div', { class: 'fia-botoes' },
           h('button', { type: 'button', class: 'btn primario', onClick: () => cobrar(g) }, P.UI.icone('upload'), 'Enviar cobrança'),
-          h('button', { type: 'button', class: 'btn', onClick: () => receber(g) }, P.UI.icone('dinheiro'), 'Recebi pagamento')) : null,
+          h('button', { type: 'button', class: 'btn', onClick: () => receber(g) }, P.UI.icone('dinheiro'), 'Abater um valor')) : null,
         g ? h('div', { class: 'secao' }, 'O que consumiu') : null,
         g ? d.contas.map(c => h('div', { class: 'fia-conta' },
           h('div', { class: 'fia-conta-t' }, P.Dia.rotulo(c.dia) + (c.hora ? ' · ' + c.hora : '') + (c.local ? ' · ' + c.local : '')),
@@ -1449,14 +1449,21 @@
   }
 
   // dar baixa no fiado: quanto pagou agora e em que forma (se for só uma parte, o resto continua devendo)
+  // abater: o cliente dá um pouco (qualquer valor) e abate do total que ele deve (das contas mais antigas)
   function receber(g) {
-    let valor = g.total;
+    let valor = null;
     const bValor = h('button', { type: 'button', class: 'btn valor bloco fia-valor' });
+    const bTudo = h('button', { type: 'button', class: 'btn bloco fia-tudo', onClick: () => { valor = g.total; mostrar(); } });
     const tit = h('div', { class: 'secao' });
+    const elFormas = h('div', { class: 'pg-formas' });
     function mostrar() {
-      const tudo = valor >= g.total - 0.004;
-      bValor.replaceChildren(h('b', null, P.brl(valor)), h('small', null, tudo ? 'a dívida toda · pagou só uma parte? toque aqui' : 'continua devendo ' + P.brl(g.total - valor) + ' · trocar'));
-      tit.textContent = (tudo ? 'Recebi tudo (' : 'Recebi ') + P.brl(valor) + (tudo ? ') em:' : ' em:');
+      const tudo = valor != null && valor >= g.total - 0.004;
+      bValor.replaceChildren(h('b', null, valor == null ? 'Quanto pagou?' : P.brl(valor)),
+        h('small', null, valor == null ? 'qualquer valor · abate do total que deve' : tudo ? 'quita a dívida toda · trocar' : 'continua devendo ' + P.brl(g.total - valor) + ' · trocar'));
+      bTudo.textContent = 'Pagou tudo (' + P.brl(g.total) + ')';
+      bTudo.hidden = tudo;
+      tit.textContent = valor == null ? 'Depois escolha como pagou' : (tudo ? 'Recebi tudo (' : 'Abater ') + P.brl(valor) + (tudo ? ') em:' : ' — pagou em:');
+      elFormas.classList.toggle('off', valor == null);
     }
     bValor.addEventListener('click', async () => {
       const v = await P.UI.pedirNumero({ titulo: 'Quanto pagou agora?', valor: null, decimais: 2, prefixo: 'R$ ', sub: g.nome + ' deve ' + P.brl(g.total) + '. O resto continua no fiado.' });
@@ -1471,8 +1478,9 @@
       location.hash.startsWith(hrefCliente(g.k)) ? null : h('a', { class: 'fia-ver', href: hrefCliente(g.k), onClick: () => sh.fechar() },
         n + (n === 1 ? ' conta' : ' contas') + ': ' + consumoCurto(g), h('b', null, ' Ver tudo ›')),
       h('div', { class: 'secao' }, 'Quanto pagou agora'),
-      bValor, tit,
-      h('div', { class: 'pg-formas' }, FORMAS.filter(f => f.v !== 'FIADO').map(f => h('button', { type: 'button', class: 'pg-forma f-' + f.v.toLowerCase(), onClick: () => {
+      bValor, bTudo, tit,
+      (elFormas.replaceChildren(...FORMAS.filter(f => f.v !== 'FIADO').map(f => h('button', { type: 'button', class: 'pg-forma f-' + f.v.toLowerCase(), onClick: () => {
+        if (valor == null) { bValor.click(); return; }
         const v = valor, resta = P.round(g.total - v, 2);
         const desfazer = receberFiado(g.pags, v, f.v);
         P.vibrar([20, 40, 20]);
@@ -1480,9 +1488,10 @@
         P.UI.toast(g.nome + ': ' + P.brl(v) + ' recebido (' + f.rotulo + ')' + (resta > 0.004 ? ' · continua devendo ' + P.brl(resta) : ' · quitou'), {
           acao: { rotulo: 'Desfazer', fn: desfazer },
         });
-      } }, h('span', { class: 'pg-ic' }, P.UI.icone(ICONE_FORMA[f.v])), f.rotulo)))),
-    { titulo: 'Receber de ' + g.nome });
+      } }, h('span', { class: 'pg-ic' }, P.UI.icone(ICONE_FORMA[f.v])), f.rotulo))), elFormas)),
+    { titulo: 'Abater do fiado de ' + g.nome });
     mostrar();
+    setTimeout(() => bValor.click(), 200); // já pergunta quanto pagou
   }
 
   P.UI.rota('mesas', { titulo: 'Mesas', tab: 'mesas', render: telaMesas });

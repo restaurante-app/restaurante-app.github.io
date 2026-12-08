@@ -51,6 +51,12 @@ Sem o passo 1 nada se perde: os botijões ficam no aparelho até o SQL ser rodad
 Como funciona por dentro: a conta paga em parte vira dois pagamentos "Fiado" (o recebido, com dia e forma, e o
 que continua em aberto). Nada novo no banco: usa as colunas que já existem.
 
+## O que entrou na v1.26.1 (pedido de 08/12)
+
+| Pedido | No app |
+|---|---|
+| Abater do fiado conforme as pessoas vão dando um pouco, valores quaisquer | Fiado → botão **Abater** (na lista e na tela do cliente): o teclado já abre em "Quanto pagou?" — qualquer valor, abate do total que deve (das contas mais antigas) e o resto continua; *Pagou tudo* quita. Depois a forma (Dinheiro, Pix, Débito, Crédito), com Desfazer |
+
 ## O que entrou na v1.26 (pedido de 08/12)
 
 | Pedido | No app |
