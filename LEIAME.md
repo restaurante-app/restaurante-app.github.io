@@ -54,6 +54,10 @@ se já está tudo pago, só fecha. Conta com parte paga não pode ser cancelada 
 uma conta fechada desfaz só o pagamento do fechamento; as partes continuam pagas. O que foi pago numa conta
 ainda aberta já entra no Fechar caixa e no caixa do dia.
 *Venda rápida* é para o balcão (sem mesa). *Marmita* abre comanda no canal marmita.
+**Venda de outro dia** (lembrou depois): Mesas → *Lembrou de uma venda? Lançar em outro dia* (ou Fechadas → dia
+que passou → *Lançar venda esquecida*): escolhe o dia e Salão ou Marmita; a conta abre "venda de 05/12" e, ao
+fechar, fica naquele dia. Se o caixa daquele dia já foi fechado, a conta do caixa é refeita: a sobra diminui (o
+dinheiro que sobrava era desta venda) ou aparece a falta.
 **Marmitas em aberto** (Mesas → aba *Marmitas*): a marmita fica em aberto durante o dia, como uma mesa (quem
 paga no fim do dia não precisa ir para o fiado). *+ Marmita* pede o nome; se a pessoa já tem marmita aberta,
 abre a mesma conta (vai somando). No fim do dia: **Pago** em cada uma → forma (Dinheiro, Pix, Débito, Crédito
@@ -138,6 +142,9 @@ lote de carne aberto por ela, se houver); pergunta antes, o aviso tem *Desfazer*
 das fichas não voltam atrás.
 **A pagar**: o que está em aberto, por fornecedor (a prazo) e por fatura do cartão, com o
 vencimento ("vence 01/11 (27 dias)"); ao pagar, escolhe-se o dia do pagamento e a forma.
+**Boletos em parcelas**: compra *A prazo* → *Boleto em mais de uma data? Dividir em parcelas*: cada parcela com o
+valor e o vencimento (a última fica com o que falta). Em A pagar cada boleto aparece separado ("Atacado X · boleto
+22/12") e é pago no dia dele; no detalhe da compra, um botão para pagar cada parcela.
 No caixa, a compra a prazo ou no crédito só sai no dia em que é paga.
 **Resultado do dia ao vivo** (dono):
 
@@ -208,7 +215,11 @@ Do mês) também dá para mudar o dia; o aviso diz "Despesa em qui 29/10 (era 30
 **Equipe** (dono; Mais → Equipe) — quem trabalha e como recebe (salário mensal, por semana,
 diária ou pró-labore do dono), com a conta de cada um: salário do mês − vales = falta pagar,
 condução paga, semana a semana da entregadora e quanto o dono ainda pode retirar no mês.
-Botões para lançar vale, condução, salário, semana ou retirada (viram despesas do dia). As setas vão até o mês
+Botões para lançar vale, condução, salário, semana ou retirada (viram despesas do dia).
+**Salário em 2 vezes** (padrão do salário mensal; muda em Editar → *Como paga o salário*): metade no dia 15 e o
+resto no último dia do mês, com os vales descontados da 2ª metade. O cartão mostra *1ª metade · dia 15* e
+*2ª metade · 31/10* (pago ✓ ou quanto falta) e o botão vira *Salário · 1ª metade* / *Salário · 2ª metade*, já
+com o valor. As setas vão até o mês
 que vem (para ver o vale já dado para o salário do mês seguinte).
 
 **Pendências** (dono; Mais → Pendências) — o que falta confirmar e anotações que não têm outro
@@ -243,6 +254,11 @@ conta duas vezes. Falta não entra (fica só o aviso no fechamento).
 é refeita e o Painel e o Fechar caixa mostram "no fechamento sobravam R$ 80, agora sobram R$ 200". Se o dinheiro
 foi contado depois de pagar, o **resultado do dia não muda**: a saída sobe e a sobra sobe junto (o dinheiro
 contado já estava sem o pagamento; se baixasse, o peixeiro contaria duas vezes).
+**Antes ou depois de contar**: ao lançar uma saída em dinheiro num dia de caixa já fechado, o app pergunta se o
+dinheiro saiu *antes de contar* (como acima) ou *depois de contar (do bolso)* — ex.: salário pago no fim do dia
+com o dinheiro já contado. "Depois" não mexe na conta daquele dia: o resultado do dia baixa e o **troco do dia
+seguinte** também. Em Fechar caixa, cada saída lançada depois do fechamento tem *Antes de contar / Depois (do
+bolso)* para mudar.
 
 **Folha da cozinha** (Mais → Folha da cozinha, ou a aba ao lado do Cardápio do dia) — a folha A4 que fica
 impressa na cozinha para as cozinheiras saberem o que fazer: os **pratos do dia** de cada dia da semana e os

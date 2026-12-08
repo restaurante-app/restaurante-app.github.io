@@ -315,6 +315,22 @@
     return [...vistos.values()].slice(0, 8);
   }
 
+  // venda lembrada depois, de um dia que já passou: a conta abre já naquele dia ("lançada depois", sem
+  // horário) e, ao fechar, fica nele. Se o caixa daquele dia já foi fechado, a conta dele é refeita: a
+  // sobra diminui (o dinheiro contado era desta venda) ou aparece a falta.
+  async function vendaOutroDia(dia0) {
+    let dia = dia0;
+    if (!dia) dia = await new Promise(res => P.Compras.calendario(P.Dia.anterior(P.Dia.hoje()), res, { titulo: 'De que dia é a venda?' }));
+    if (!dia || dia > P.Dia.hoje()) return;
+    const tipo = await P.UI.escolher({ titulo: 'Venda de ' + P.Dia.rotulo(dia), opcoes: [
+      { v: 'SALAO', rotulo: 'Salão / balcão' }, { v: 'MARMITA', rotulo: 'Marmita' }] });
+    if (!tipo) return;
+    const c = abrir({ mesa: tipo === 'MARMITA' ? 'Marmita' : 'Balcão', cliente: '', canal: tipo });
+    const outro = dia !== P.Dia.diaOperacional(c.aberta_em);
+    const v = outro ? P.Store.put('comandas', Object.assign({}, c, { dia_operacional: dia, aberta_em: P.Compras.meioDia(dia), origem: 'DEPOIS' })) : c;
+    if (outro && P.Fechamento && P.Fechamento.fechamento(dia)) P.UI.toast('O caixa de ' + P.Dia.rotulo(dia) + ' já foi fechado: ao fechar esta conta, a conta do caixa daquele dia é refeita.', { ms: 5000 });
+    location.hash = '#/mesas/c/' + v.id;
+  }
   // marmita nova: pede o nome; se a pessoa já tem uma marmita aberta, abre a dela (vai somando no dia)
   async function novaMarmita() {
     const nome = await pedirTexto('Marmita — cliente / box', '', 'Ex.: Box 112 — Zé', clientesRecentes());
@@ -429,6 +445,7 @@
       corpo.appendChild(h('div', { class: 'ms-acoes' },
         h('button', { type: 'button', class: 'btn primario ms-rapida', onClick: vendaRapida }, P.UI.icone('fogo'), 'Venda rápida'),
         h('button', { type: 'button', class: 'btn ms-marm', onClick: abrirMarmita }, P.UI.icone('compras'), 'Marmita')));
+      corpo.appendChild(h('button', { type: 'button', class: 'btn mini bloco ms-outrodia', onClick: () => vendaOutroDia() }, P.UI.icone('calendario'), 'Lembrou de uma venda? Lançar em outro dia'));
 
       const n = Math.max(1, +P.cfg('mesas').quantidade || 12);
       const grade = h('div', { class: 'ms-grade' });
@@ -639,7 +656,7 @@
           h('b', null, nomeLocal(c)), h('span', null, c.cliente || 'toque para pôr o nome', P.UI.icone('lapis'))),
         h('div', { class: 'cm-dir' },
           h('button', { type: 'button', class: 'cm-canal k-' + (c.canal || 'SALAO').toLowerCase(), onClick: trocarCanal }, NOME_CANAL[c.canal] || c.canal),
-          h('span', { class: 'cm-tempo' }, P.UI.icone('relogio'), tempo(c.aberta_em))));
+          h('span', { class: 'cm-tempo' }, P.UI.icone(semHora(c) ? 'calendario' : 'relogio'), semHora(c) ? 'venda de ' + P.Dia.rotuloCurto(c.dia_operacional) : tempo(c.aberta_em))));
     }
     function desenharTotal() {
       const n = qtdItens(c.id);
@@ -986,6 +1003,7 @@
       corpo.appendChild(h('div', { class: 'fx-resumo' },
         h('div', { class: 'fx-tot' }, h('small', null, cs.filter(c => c.status === 'FECHADA').length + ' contas'), h('b', null, P.brl(tot))),
         h('div', { class: 'fx-formas' }, FORMAS.filter(f => porForma[f.v]).map(f => h('span', { class: 'fx-f f-' + f.v.toLowerCase() }, f.rotulo + ' ', h('b', null, P.brl(porForma[f.v])))))));
+      if (dia < P.Dia.hoje()) corpo.appendChild(h('button', { type: 'button', class: 'btn bloco ms-outrodia', onClick: () => vendaOutroDia(dia) }, P.UI.icone('mais'), 'Lançar venda esquecida em ' + P.Dia.rotulo(dia)));
       if (!cs.length) { corpo.appendChild(P.UI.vazio('Nenhuma conta fechada neste dia.')); return; }
       corpo.appendChild(h('div', { class: 'ms-lista' }, cs.map(c => h('a', { class: 'ms-card' + (c.status === 'CANCELADA' ? ' cancelada' : ''), href: '#/mesas/c/' + c.id },
         h('div', { class: 'ms-card-n' }, rotulo(c),
@@ -1140,11 +1158,15 @@
         P.UI.seg(FORMAS_DESP, forma, v => { forma = v; }, 'seg-p seg-cat'),
         h('div', { class: 'row gap' },
           h('button', { type: 'button', class: 'btn', onClick: () => sh.fechar() }, 'Cancelar'),
-          h('button', { type: 'button', class: 'btn primario grow', onClick: () => {
+          h('button', { type: 'button', class: 'btn primario grow', onClick: async () => {
             if (!(valor > 0)) { P.UI.toast('Informe o valor.', { tipo: 'perigo' }); return; }
             const u = P.Auth.usuario();
             const equipe = cat === 'FUNCIONARIOS' || cat === 'PROLABORE';
             const diaD = diaSel;
+            // dinheiro num dia de caixa já fechado: saiu antes ou depois de contar? (lançamento novo ou dia trocado)
+            const perguntar = forma === 'DINHEIRO' && (!ant || ant.dia_operacional !== diaD) && P.Fechamento && P.Fechamento.fechamento(diaD);
+            const quando = perguntar ? await P.Fechamento.perguntarDepois(diaD, P.round(valor, 2)) : null;
+            if (perguntar && !quando) return;
             const extra = {
               pessoa_id: equipe ? pessoa : null,
               subtipo: cat === 'FUNCIONARIOS' ? subtipo : null,
@@ -1155,6 +1177,8 @@
             const r = P.Store.put('despesas', ant
               ? Object.assign({}, ant, { dia_operacional: diaD, categoria: cat, forma, descricao: desc.value.trim() || null, valor: P.round(valor, 2) }, extra)
               : Object.assign({ id: P.uuid(), dia_operacional: diaD, categoria: cat, forma, descricao: desc.value.trim() || null, valor: P.round(valor, 2), criado_em: P.agoraISO(), usuario_id: u && u.id }, extra));
+            if (ant && ant.dia_operacional !== diaD && P.Fechamento && ((P.Fechamento.fechamento(ant.dia_operacional) || {}).apos || {})['despesas:' + ant.id]) P.Fechamento.marcarDepois(ant.dia_operacional, 'despesas:' + ant.id, false);
+            if (quando === 'depois') P.Fechamento.marcarDepois(diaD, 'despesas:' + r.id, true);
             if (diaD !== (ant ? ant.dia_operacional : dia)) P.UI.toast('Despesa em ' + P.Dia.rotulo(diaD) + (ant ? ' (era ' + P.Dia.rotuloCurto(ant.dia_operacional) + ')' : ''));
             feito = true; resolve(r); sh.fechar();
           } }, 'Salvar'))),

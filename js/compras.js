@@ -1084,6 +1084,11 @@
           }, 'seg-p seg-cat'),
           aPrazoForma(d.forma) ? h('div', { class: 'row gap cp-pag-v' }, botaoVence(p, d.forma === 'PRAZO')) : null,
           h('small', { class: 'campo-d' }, DICA_FORMA[d.forma] || ''),
+          // a prazo com mais de um boleto (datas e valores diferentes): cada parcela com o seu vencimento
+          d.forma === 'PRAZO' ? h('button', { type: 'button', class: 'btn bloco cp-parcelas', onClick: () => {
+            d.partes = [{ forma: 'PRAZO', valor: 0, vence: d.vence || null }, { forma: 'PRAZO', valor: 0, vence: null }];
+            desenharPag();
+          } }, P.UI.icone('prazo'), 'Boleto em mais de uma data? Dividir em parcelas') : null,
           h('button', { type: 'button', class: 'cp-galeria', onClick: () => {
             d.partes = [{ forma: d.forma, valor: 0, vence: d.vence }, { forma: d.forma === 'DINHEIRO' ? 'CREDITO' : 'DINHEIRO', valor: 0, vence: null }];
             if (d.partes[1].forma === 'CREDITO') d.partes[1].vence = proximaFatura(d.dia);
@@ -1093,6 +1098,7 @@
         return;
       }
       // dividido: cada parte com forma e valor; a última fica com o que falta
+      const soPrazo = d.partes.every(p => p.forma === 'PRAZO'); // boletos: parcelas com vencimento
       let soma = 0;
       const linhas = d.partes.map((p, i) => {
         const ultima = i === d.partes.length - 1;
@@ -1100,7 +1106,7 @@
         if (!ultima) soma += valor;
         return h('div', { class: 'cp-parte' },
           h('div', { class: 'cp-parte-top' },
-            h('b', null, 'Parte ' + (i + 1)),
+            h('b', null, (soPrazo ? 'Parcela ' : 'Parte ') + (i + 1)),
             ultima ? h('span', { class: 'cp-parte-v' + (valor <= 0 ? ' t-vermelho' : '') }, P.brl(valor), h('small', null, ' (o que falta)'))
               : h('button', { type: 'button', class: 'btn valor', onClick: async () => {
                 const v = await P.UI.pedirNumero({ titulo: 'Parte ' + (i + 1) + ' — valor', valor: p.valor || null, decimais: 2, prefixo: 'R$ ' });
@@ -1117,9 +1123,10 @@
       });
       elPag.replaceChildren(...linhas,
         h('div', { class: 'row gap' },
-          h('button', { type: 'button', class: 'btn grow', onClick: () => { d.partes.splice(d.partes.length - 1, 0, { forma: 'DINHEIRO', valor: 0, vence: null }); desenharPag(); } }, P.UI.icone('mais'), 'Outra parte'),
+          h('button', { type: 'button', class: 'btn grow', onClick: () => { d.partes.splice(d.partes.length - 1, 0, { forma: soPrazo ? 'PRAZO' : 'DINHEIRO', valor: 0, vence: null }); desenharPag(); } }, P.UI.icone('mais'), soPrazo ? 'Outra parcela' : 'Outra parte'),
           h('button', { type: 'button', class: 'btn grow', onClick: () => { const p0 = d.partes[0]; d.forma = p0.forma; d.vence = p0.vence || null; d.partes = null; desenharPag(); } }, 'Uma forma só')),
-        h('small', { class: 'campo-d' }, 'Ex.: R$ 650 no cartão de crédito (fatura) e o resto em dinheiro. A parte a prazo ou no crédito fica em A pagar.'));
+        h('small', { class: 'campo-d' }, soPrazo ? 'Cada boleto: o valor e o vencimento (a última parcela fica com o que falta). Em A pagar cada um aparece separado, para pagar no dia dele.'
+          : 'Ex.: R$ 650 no cartão de crédito (fatura) e o resto em dinheiro. A parte a prazo ou no crédito fica em A pagar.'));
     }
     // dividido: as partes (menos a última) precisam ter valor e caber no total
     function pagOk() {
@@ -1326,7 +1333,7 @@
       });
       if (mudou) P.salvarCfg('nota_insumos', mapa);
     }
-    function salvarCompra() {
+    async function salvarCompra() {
       if (!d.linhas.length) return;
       if (!pagOk()) { P.UI.toast('Pagamento dividido: ponha o valor de cada parte (a última fica com o resto, que precisa ser maior que zero).', { tipo: 'perigo', ms: 5000 }); return; }
       // insumo novo só nasce agora, com a compra (antes ficava criado mesmo se a compra não fosse salva);
@@ -1343,6 +1350,13 @@
       Object.keys(trocas).forEach(id => { if (d.linhas.some(l => l.insumo_id === id && l.unidade === trocas[id].para)) aplicarTrocaUnidade(id, trocas[id]); });
       const r = salvar(d, ant && ant.id);
       if (!ant && !rascAnt) rascunho.limpar();
+      // paga em dinheiro num dia de caixa já fechado: saiu antes ou depois de contar o dinheiro?
+      const diaC = r.compra.dia_operacional;
+      const din = P.round(saidas(r.compra).filter(x => x.dia === diaC && x.forma === 'DINHEIRO').reduce((t, x) => t + x.valor, 0), 2);
+      if (din > 0 && (!ant || ant.dia_operacional !== diaC) && P.Fechamento && P.Fechamento.fechamento(diaC)) {
+        const q = await P.Fechamento.perguntarDepois(diaC, din);
+        if (q === 'depois') P.Fechamento.marcarDepois(diaC, 'compras:' + r.compra.id, true);
+      }
       diaLista = r.compra.dia_operacional;
       P.vibrar([20, 40, 20]);
       // mostra o resultado depois que a lista de compras abrir (trocar de tela fecha as folhas)
@@ -1447,7 +1461,12 @@
           ((ins => (ins && P.UI.semAcento(ins.nome) !== P.UI.semAcento(l.descricao) ? ' · ficha: ' + ins.nome : ''))(l.insumo_id && P.Store.get('insumos', l.insumo_id))))),
         h('span', { class: 'rs-v' }, P.brl(l.valor))))));
       const acoes = h('div', { class: 'row gap acoes' });
-      if (partesAbertas(c).length) acoes.appendChild(h('button', { type: 'button', class: 'btn primario grow', onClick: () => pagarSheet([c], nomeCompra(c)) }, P.UI.icone('check'), 'Marcar como pago'));
+      const ab = partesAbertas(c);
+      // mais de uma parcela em aberto (boletos com datas diferentes): pagar cada uma no dia dela
+      if (ab.length > 1) ab.forEach(x => corpo.appendChild(h('button', { type: 'button', class: 'btn bloco cp-pagar-parc', onClick: () => pagarSheet([c], nomeCompra(c) + (x.vence ? ' · ' + rotuloVence(x.vence) : ''),
+        p => p.forma === x.forma && (p.vence || null) === (x.vence || null) && Math.abs((+p.valor || 0) - (+x.valor || 0)) < 0.005) },
+        P.UI.icone('check'), 'Pagar ' + (NOME_FORMA[x.forma] || x.forma).toLowerCase() + ' ' + P.brl(x.valor) + (x.vence ? ' · vence ' + rotuloVence(x.vence) : ''))));
+      else if (ab.length) acoes.appendChild(h('button', { type: 'button', class: 'btn primario grow', onClick: () => pagarSheet([c], nomeCompra(c)) }, P.UI.icone('check'), 'Marcar como pago'));
       acoes.appendChild(h('a', { class: 'btn grow', href: '#/compras/editar/' + c.id }, P.UI.icone('lapis'), 'Editar'));
       corpo.appendChild(acoes);
       if (P.Auth.isDono()) corpo.appendChild(h('button', { type: 'button', class: 'btn perigo bloco', onClick: async () => { if (await excluir(c)) location.hash = '#/compras'; } },
@@ -1519,11 +1538,13 @@
     const g = new Map();
     aPagar().forEach(c => partesAbertas(c).forEach(p => {
       const credito = p.forma === 'CREDITO';
-      const k = credito ? 'cr|' + (p.vence || '') : 'fo|' + P.UI.semAcento(c.fornecedor || 'Sem fornecedor');
+      // a prazo: por fornecedor e vencimento (dois boletos da mesma compra = duas linhas, cada uma paga no dia dela)
+      const k = credito ? 'cr|' + (p.vence || '') : 'fo|' + P.UI.semAcento(c.fornecedor || 'Sem fornecedor') + '|' + (p.vence || '');
       if (!g.has(k)) {
         g.set(k, {
-          credito, vence: credito ? p.vence || null : null, total: 0, compras: [], venceMin: null,
-          nome: credito ? (P.cfg('cartao').nome ? 'Cartão ' + P.cfg('cartao').nome : 'Cartão de crédito') + (p.vence ? ' · fatura ' + rotuloVence(p.vence) : '') : (c.fornecedor || 'Sem fornecedor'),
+          credito, vence: p.vence || null, total: 0, compras: [], venceMin: null,
+          nome: credito ? (P.cfg('cartao').nome ? 'Cartão ' + P.cfg('cartao').nome : 'Cartão de crédito') + (p.vence ? ' · fatura ' + rotuloVence(p.vence) : '')
+            : (c.fornecedor || 'Sem fornecedor') + (p.vence ? ' · boleto ' + rotuloVence(p.vence) : ''),
         });
       }
       const x = g.get(k);
@@ -1547,7 +1568,7 @@
       if (!lista.length) { corpo.appendChild(P.UI.vazio('Nada a pagar. Compras "A prazo" e no cartão de crédito aparecem aqui até você marcar como pago.', 'check')); return; }
       corpo.appendChild(h('div', { class: 'ms-lista' }, lista.map(g => {
         const desde = g.compras.map(c => c.dia_operacional).sort()[0];
-        const filtro = g.credito ? (p => p.forma === 'CREDITO' && (p.vence || null) === g.vence) : (p => p.forma !== 'CREDITO');
+        const filtro = g.credito ? (p => p.forma === 'CREDITO' && (p.vence || null) === g.vence) : (p => p.forma !== 'CREDITO' && (p.vence || null) === g.vence);
         const vencido = g.venceMin && g.venceMin < P.Dia.hoje();
         return h('button', { type: 'button', class: 'ms-card', onClick: () => pagarSheet(g.compras, g.nome, filtro) },
           h('span', { class: 'av-f', 'aria-hidden': 'true' }, P.UI.icone(g.credito ? 'cartao' : 'prazo')),
