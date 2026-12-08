@@ -4,7 +4,7 @@
 
 | O quê | Onde | Estado |
 |---|---|---|
-| App v1.25 (saída em dinheiro com caixa fechado: antes ou depois de contar; salário em 2 vezes — dia 15 e último dia) | branch `claude/stoic-bardeen-kpp2gw` | **em revisão** (não muda o `schema.sql`) |
+| App v1.26 (venda de um dia que já passou; compra a prazo em parcelas com vencimentos diferentes) + v1.25 (antes ou depois de contar; salário em 2 vezes) | branch `claude/stoic-bardeen-kpp2gw` | **em revisão** (não muda o `schema.sql`) |
 | App v1.24.2 (despesa: escolher o dia em que pagou ao lançar e mudar o dia ao editar; vale ou salário com "Conta para" outro mês) | `main` | **publicado** (não muda o `schema.sql`) |
 | App v1.24 (Marmitas em aberto: ficam abertas no dia e "Pago" no fim do dia, sem fiado) | `main` | **publicado** (não muda o `schema.sql`) |
 | App v1.23 (extra escrito na hora no prato; Pratos repetidos sem extras prontos; aviso de lançado depois do fechamento) | `main` | **publicado** (não muda o `schema.sql`) |
@@ -50,6 +50,16 @@ Sem o passo 1 nada se perde: os botijões ficam no aparelho até o SQL ser rodad
 
 Como funciona por dentro: a conta paga em parte vira dois pagamentos "Fiado" (o recebido, com dia e forma, e o
 que continua em aberto). Nada novo no banco: usa as colunas que já existem.
+
+## O que entrou na v1.26 (pedido de 08/12)
+
+| Pedido | No app |
+|---|---|
+| Lançar vendas em dias que já passaram (lembro depois), com o caixa acompanhando: se sobrava dinheiro, diminui | Mesas → **Lembrou de uma venda? Lançar em outro dia** (ou Fechadas → dia que passou → **Lançar venda esquecida**): escolhe o dia e Salão/Marmita; a conta abre "venda de 05/12" e fecha naquele dia. Com o caixa daquele dia fechado, a conta é refeita: ex. "sobrou R$ 100" vira "bateu" depois de lançar a venda de R$ 100 em dinheiro (a sobra vira venda de verdade) |
+| Dividir a compra: boletos da mesma compra com duas datas e valores diferentes | Compra *A prazo* → **Boleto em mais de uma data? Dividir em parcelas** (valor e vencimento de cada uma). Em A pagar cada boleto aparece separado e é pago no dia dele; no detalhe da compra, um botão por parcela |
+
+Nada novo no banco: a venda usa a coluna `origem` ("lançada depois") que já existe; as parcelas usam a lista de
+pagamentos da compra que já existia.
 
 ## O que entrou na v1.25 (pedido de 01/11)
 

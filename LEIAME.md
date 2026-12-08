@@ -54,6 +54,10 @@ se já está tudo pago, só fecha. Conta com parte paga não pode ser cancelada 
 uma conta fechada desfaz só o pagamento do fechamento; as partes continuam pagas. O que foi pago numa conta
 ainda aberta já entra no Fechar caixa e no caixa do dia.
 *Venda rápida* é para o balcão (sem mesa). *Marmita* abre comanda no canal marmita.
+**Venda de outro dia** (lembrou depois): Mesas → *Lembrou de uma venda? Lançar em outro dia* (ou Fechadas → dia
+que passou → *Lançar venda esquecida*): escolhe o dia e Salão ou Marmita; a conta abre "venda de 05/12" e, ao
+fechar, fica naquele dia. Se o caixa daquele dia já foi fechado, a conta do caixa é refeita: a sobra diminui (o
+dinheiro que sobrava era desta venda) ou aparece a falta.
 **Marmitas em aberto** (Mesas → aba *Marmitas*): a marmita fica em aberto durante o dia, como uma mesa (quem
 paga no fim do dia não precisa ir para o fiado). *+ Marmita* pede o nome; se a pessoa já tem marmita aberta,
 abre a mesma conta (vai somando). No fim do dia: **Pago** em cada uma → forma (Dinheiro, Pix, Débito, Crédito
@@ -138,6 +142,9 @@ lote de carne aberto por ela, se houver); pergunta antes, o aviso tem *Desfazer*
 das fichas não voltam atrás.
 **A pagar**: o que está em aberto, por fornecedor (a prazo) e por fatura do cartão, com o
 vencimento ("vence 01/11 (27 dias)"); ao pagar, escolhe-se o dia do pagamento e a forma.
+**Boletos em parcelas**: compra *A prazo* → *Boleto em mais de uma data? Dividir em parcelas*: cada parcela com o
+valor e o vencimento (a última fica com o que falta). Em A pagar cada boleto aparece separado ("Atacado X · boleto
+22/12") e é pago no dia dele; no detalhe da compra, um botão para pagar cada parcela.
 No caixa, a compra a prazo ou no crédito só sai no dia em que é paga.
 **Resultado do dia ao vivo** (dono):
 
