@@ -135,13 +135,15 @@ do mês; o dia escolhido lista as compras e as despesas; ou use a **busca** ("co
 fornecedor), que procura em todas as compras pelo nome do produto como veio na nota.
 **Como pagou**: Dinheiro, Pix, Débito (sai na hora), **Crédito** (entra na fatura do cartão:
 o app sugere o próximo vencimento, que fica em Ajustes → Cartão de crédito) ou **A prazo**
-(com vencimento, se quiser). *Dividir* lança a compra em partes (ex.: parte no crédito e o resto
-em dinheiro; a última parte fica com o que falta).
+(com vencimento, se quiser). *Misturar formas* lança a compra em partes (ex.: R$ 100 em dinheiro e o
+resto no Pix, ou parte no crédito e o resto em dinheiro; a última parte fica com o que falta).
 **Excluir compra** (dono): no detalhe da compra, *Excluir compra* tira a compra do gasto e do caixa (e apaga o
 lote de carne aberto por ela, se houver); pergunta antes, o aviso tem *Desfazer* e ela fica na **Lixeira**. Os preços
 das fichas não voltam atrás.
 **A pagar**: o que está em aberto, por fornecedor (a prazo) e por fatura do cartão, com o
 vencimento ("vence 01/11 (27 dias)"); ao pagar, escolhe-se o dia do pagamento e a forma.
+*Misturar formas ou pagar só uma parte*: quanto foi em cada forma (ex.: R$ 350 em dinheiro + R$ 150 no Pix);
+se a soma for menor que o total, o que falta continua em A pagar (paga primeiro as compras mais antigas).
 **Boletos em parcelas**: compra *A prazo* → *Boleto em mais de uma data? Dividir em parcelas*: cada parcela com o
 valor e o vencimento (a última fica com o que falta). Em A pagar cada boleto aparece separado ("Atacado X · boleto
 22/12") e é pago no dia dele; no detalhe da compra, um botão para pagar cada parcela.
