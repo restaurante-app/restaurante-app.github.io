@@ -1,10 +1,11 @@
-# Próximos passos — situação em 01/11/2026
+# Próximos passos — situação em 29/12/2026
 
 ## Situação
 
 | O quê | Onde | Estado |
 |---|---|---|
-| App v1.26 (venda de um dia que já passou; compra a prazo em parcelas com vencimentos diferentes) + v1.25 (antes ou depois de contar; salário em 2 vezes) | branch `claude/stoic-bardeen-kpp2gw` | **em revisão** (não muda o `schema.sql`) |
+| App v1.27 (compras: misturar formas de pagamento ao lançar e ao pagar em A pagar; pagar só uma parte) | branch `claude/stoic-bardeen-kpp2gw` | **em revisão** (não muda o `schema.sql`) |
+| App v1.26.1 (fiado: Abater qualquer valor) + v1.26 (venda de um dia que já passou; compra a prazo em parcelas) + v1.25 (antes ou depois de contar; salário em 2 vezes) | `main` | **publicado** (não muda o `schema.sql`) |
 | App v1.24.2 (despesa: escolher o dia em que pagou ao lançar e mudar o dia ao editar; vale ou salário com "Conta para" outro mês) | `main` | **publicado** (não muda o `schema.sql`) |
 | App v1.24 (Marmitas em aberto: ficam abertas no dia e "Pago" no fim do dia, sem fiado) | `main` | **publicado** (não muda o `schema.sql`) |
 | App v1.23 (extra escrito na hora no prato; Pratos repetidos sem extras prontos; aviso de lançado depois do fechamento) | `main` | **publicado** (não muda o `schema.sql`) |
@@ -50,6 +51,12 @@ Sem o passo 1 nada se perde: os botijões ficam no aparelho até o SQL ser rodad
 
 Como funciona por dentro: a conta paga em parte vira dois pagamentos "Fiado" (o recebido, com dia e forma, e o
 que continua em aberto). Nada novo no banco: usa as colunas que já existem.
+
+## O que entrou na v1.27 (pedido de 29/12)
+
+| Pedido | No app |
+|---|---|
+| Misturar os métodos de pagamento nas compras | **Nova compra**: botão *Misturar formas (ex.: parte dinheiro, parte Pix)* — cada parte com valor e forma (a última fica com o que falta). **A pagar** → *Pagar*: *Misturar formas ou pagar só uma parte* — quanto foi em cada forma (Dinheiro, Pix, Cartão); se a soma for menor, o resto continua em A pagar. Cada forma sai do caixa do jeito dela (o dinheiro na gaveta, o Pix no Pix). Desfazer no aviso |
 
 ## O que entrou na v1.26.1 (pedido de 08/12)
 

@@ -54,6 +54,11 @@
   function montarPartes(d, total, dia, criado, ant) {
     const velhas = ant ? partes(ant).filter(p => p.pago_dia && aPrazoForma(p.forma)) : [];
     const base = d.partes && d.partes.length ? d.partes : [{ forma: d.forma, valor: total, vence: d.vence || null }];
+    // partes que já vêm pagas (edição de compra paga em partes/formas): não servem de "pagamento antigo" para as abertas
+    base.filter(p => p.pago_dia).forEach(p => {
+      const k = velhas.findIndex(v => v.pago_dia === p.pago_dia && v.pago_forma === p.pago_forma && (v.pago_em || null) === (p.pago_em || null) && v.forma === p.forma);
+      if (k >= 0) velhas.splice(k, 1);
+    });
     let resto = total;
     return base.map((p, i) => {
       const valor = i === base.length - 1 ? P.round(resto, 2) : P.round(+p.valor || 0, 2);
@@ -219,6 +224,43 @@
       // compra a prazo antiga (sem a lista): continua só com os campos de antes
       if (!temLista && ps.length === 1) P.Store.put('compras', Object.assign({}, atual, { pago_em: quando, pago_dia: dia, pago_forma: forma }));
       else P.Store.put('compras', Object.assign({}, atual, { pagamentos: ps }, legado(ps)));
+    });
+  }
+
+  // Pagou com mais de uma forma (ex.: R$ 300 em dinheiro + R$ 200 no Pix): reparte os valores
+  // pelas partes em aberto (das compras mais antigas, dos vencimentos mais próximos); a parte
+  // que pegar duas formas vira duas. Se a soma for menor que o aberto, o resto continua a pagar.
+  function pagarMisto(compras, pags, dia, filtro) {
+    const agora = P.agoraISO();
+    dia = dia || P.Dia.diaOperacional(agora);
+    const quando = dia === P.Dia.diaOperacional(agora) ? agora : meioDia(dia);
+    const fila = pags.filter(x => +x.valor > 0.004).map(x => ({ forma: x.forma, resto: P.round(+x.valor, 2) }));
+    const ordem = compras.slice().sort((a, b) => ((a.dia_operacional || '') < (b.dia_operacional || '') ? -1 : (a.dia_operacional || '') > (b.dia_operacional || '') ? 1 : 0));
+    ordem.forEach(c => {
+      if (!fila.length) return;
+      const atual = P.Store.get('compras', c.id) || c;
+      const vira = new Map(); // parte aberta → pedaços (pagos e o resto)
+      partes(atual).filter(p => !p.pago_dia && (!filtro || filtro(p)))
+        .sort((a, b) => ((a.vence || '9999') < (b.vence || '9999') ? -1 : (a.vence || '9999') > (b.vence || '9999') ? 1 : 0))
+        .forEach(p => {
+          let falta = P.round(+p.valor || 0, 2);
+          const pedacos = [];
+          while (falta > 0.004 && fila.length) {
+            const f = fila[0];
+            const v = P.round(Math.min(falta, f.resto), 2);
+            pedacos.push(Object.assign({}, p, { valor: v, pago_dia: dia, pago_forma: f.forma, pago_em: quando }));
+            falta = P.round(falta - v, 2);
+            f.resto = P.round(f.resto - v, 2);
+            if (f.resto <= 0.004) fila.shift();
+          }
+          if (!pedacos.length) return;
+          if (falta > 0.004) pedacos.push(Object.assign({}, p, { valor: falta }));
+          vira.set(p, pedacos);
+        });
+      if (!vira.size) return;
+      const ps = [];
+      partes(atual).forEach(p => (vira.has(p) ? ps.push(...vira.get(p)) : ps.push(p)));
+      P.Store.put('compras', Object.assign({}, atual, { pagamentos: ps }, legado(ps)));
     });
   }
 
@@ -1089,11 +1131,10 @@
             d.partes = [{ forma: 'PRAZO', valor: 0, vence: d.vence || null }, { forma: 'PRAZO', valor: 0, vence: null }];
             desenharPag();
           } }, P.UI.icone('prazo'), 'Boleto em mais de uma data? Dividir em parcelas') : null,
-          h('button', { type: 'button', class: 'cp-galeria', onClick: () => {
-            d.partes = [{ forma: d.forma, valor: 0, vence: d.vence }, { forma: d.forma === 'DINHEIRO' ? 'CREDITO' : 'DINHEIRO', valor: 0, vence: null }];
-            if (d.partes[1].forma === 'CREDITO') d.partes[1].vence = proximaFatura(d.dia);
+          h('button', { type: 'button', class: 'btn bloco cp-misturar', onClick: () => {
+            d.partes = [{ forma: d.forma, valor: 0, vence: d.vence }, { forma: d.forma === 'DINHEIRO' ? 'PIX' : 'DINHEIRO', valor: 0, vence: null }];
             desenharPag();
-          } }, 'Pagou parte de um jeito e parte de outro? Dividir'),
+          } }, P.UI.icone('mais'), 'Misturar formas (ex.: parte dinheiro, parte Pix)'),
         ].filter(Boolean));
         return;
       }
@@ -1126,7 +1167,7 @@
           h('button', { type: 'button', class: 'btn grow', onClick: () => { d.partes.splice(d.partes.length - 1, 0, { forma: soPrazo ? 'PRAZO' : 'DINHEIRO', valor: 0, vence: null }); desenharPag(); } }, P.UI.icone('mais'), soPrazo ? 'Outra parcela' : 'Outra parte'),
           h('button', { type: 'button', class: 'btn grow', onClick: () => { const p0 = d.partes[0]; d.forma = p0.forma; d.vence = p0.vence || null; d.partes = null; desenharPag(); } }, 'Uma forma só')),
         h('small', { class: 'campo-d' }, soPrazo ? 'Cada boleto: o valor e o vencimento (a última parcela fica com o que falta). Em A pagar cada um aparece separado, para pagar no dia dele.'
-          : 'Ex.: R$ 650 no cartão de crédito (fatura) e o resto em dinheiro. A parte a prazo ou no crédito fica em A pagar.'));
+          : 'Ponha o valor de cada parte (a última fica com o que falta). Ex.: R$ 100 em dinheiro e o resto no Pix; ou R$ 650 no crédito e o resto em dinheiro. A parte a prazo ou no crédito fica em A pagar.'));
     }
     // dividido: as partes (menos a última) precisam ter valor e caber no total
     function pagOk() {
@@ -1514,6 +1555,56 @@
     mostrarDia();
     const credito = compras.some(c => abertas(c).some(p => p.forma === 'CREDITO'));
     const formas = FORMAS.filter(f => f.v !== 'PRAZO' && !(credito && f.v === 'CARTAO'));
+    const rotF = v => (formas.find(f => f.v === v) || {}).rotulo || NOME_FORMA[v] || v;
+    const antes = () => compras.map(c => Object.assign({}, P.Store.get('compras', c.id) || c));
+    const desfazer = snap => ({ rotulo: 'Desfazer', fn: () => snap.forEach(c => P.Store.put('compras', c)) });
+    const quandoTxt = () => (dia !== P.Dia.hoje() ? ', ' + P.Dia.rotuloCurto(dia) : '');
+    const elPag = h('div');
+    // misturar: quanto foi em cada forma (ex.: parte no dinheiro, parte no Pix)
+    const valores = {};
+    function desenharMisto() {
+      const soma = P.round(formas.reduce((s, f) => s + (valores[f.v] || 0), 0), 2);
+      const falta = P.round(tot - soma, 2);
+      const bOk = h('button', { type: 'button', class: 'btn primario bloco pg-ok cp-misto-ok', onClick: () => {
+        const pags = formas.filter(f => valores[f.v] > 0).map(f => ({ forma: f.v, valor: valores[f.v] }));
+        const snap = antes();
+        pagarMisto(compras, pags, dia, filtro);
+        P.vibrar([20, 40, 20]);
+        sh.fechar();
+        P.UI.toast(nome + ': ' + P.brl(soma) + ' pago (' + pags.map(x => rotF(x.forma) + ' ' + P.brl(x.valor)).join(' + ') + quandoTxt() + ')' +
+          (falta > 0.004 ? ' · fica ' + P.brl(falta) + ' a pagar' : ''), { acao: desfazer(snap) });
+      } }, P.UI.icone('check'), falta > 0.004 && soma > 0 ? 'Pagar ' + P.brl(soma) + ' · fica ' + P.brl(falta) : 'Confirmar pagamento');
+      bOk.disabled = soma <= 0.004 || falta < -0.004;
+      elPag.replaceChildren(
+        h('div', { class: 'secao' }, 'Quanto foi em cada forma?'),
+        h('div', { class: 'pg-pags' }, formas.map(f => h('div', { class: 'pg-lin cp-misto-l f-' + f.v.toLowerCase() },
+          h('span', { class: 'pg-ic' }, P.UI.icone(P.Mesas.ICONE_FORMA[f.v])),
+          h('span', { class: 'pg-lin-f' }, f.rotulo),
+          h('button', { type: 'button', class: 'btn valor cp-misto-v', onClick: async () => {
+            const resto = P.round(tot - soma + (valores[f.v] || 0), 2);
+            const v = await P.UI.pedirNumero({ titulo: f.rotulo + ' — quanto?', valor: valores[f.v] || (resto > 0 ? resto : null), decimais: 2, prefixo: 'R$ ', sub: 'Faltam ' + P.brl(resto) + ' de ' + P.brl(tot) + '.' });
+            if (v == null) return;
+            valores[f.v] = P.round(v, 2);
+            desenharMisto();
+          } }, valores[f.v] ? P.brl(valores[f.v]) : '—')))),
+        h('div', { class: 'pg-falta' + (Math.abs(falta) < 0.005 ? ' ok' : falta < 0 ? ' mais' : '') },
+          soma <= 0.004 ? 'Toque no valor de cada forma' : Math.abs(falta) < 0.005 ? 'Tudo certo: ' + P.brl(tot) : falta > 0 ? 'Falta ' + P.brl(falta) + ' (fica em A pagar)' : 'Passou ' + P.brl(-falta) + ' — ajuste os valores'),
+        bOk,
+        h('button', { type: 'button', class: 'cp-galeria', onClick: desenharUma }, 'Pagou tudo numa forma só'));
+    }
+    function desenharUma() {
+      elPag.replaceChildren(
+        h('div', { class: 'secao' }, 'Paguei ' + P.brl(tot) + ' em:'),
+        h('div', { class: 'pg-formas' }, formas.map(f => h('button', { type: 'button', class: 'pg-forma f-' + f.v.toLowerCase(), onClick: () => {
+          const snap = antes();
+          pagar(compras, f.v, dia, filtro);
+          P.vibrar([20, 40, 20]);
+          sh.fechar();
+          P.UI.toast(nome + ': ' + P.brl(tot) + ' pago (' + f.rotulo + quandoTxt() + ')', { acao: desfazer(snap) });
+        } }, h('span', { class: 'pg-ic' }, P.UI.icone(P.Mesas.ICONE_FORMA[f.v])), f.rotulo))),
+        h('button', { type: 'button', class: 'btn bloco cp-misturar', onClick: desenharMisto }, P.UI.icone('mais'), 'Misturar formas (ex.: parte dinheiro, parte Pix) ou pagar só uma parte'));
+    }
+    desenharUma();
     const sh = P.UI.sheet(h('div', { class: 'np-sheet' },
       h('div', { class: 'rs-itens' }, compras.map(c => {
         const v = abertas(c).map(p => p.vence).filter(Boolean).sort()[0];
@@ -1523,14 +1614,7 @@
           h('span', { class: 'rs-v' }, P.brl(somaC(c))));
       })),
       bDia,
-      h('div', { class: 'secao' }, 'Paguei ' + P.brl(tot) + ' em:'),
-      h('div', { class: 'pg-formas' }, formas.map(f => h('button', { type: 'button', class: 'pg-forma f-' + f.v.toLowerCase(), onClick: () => {
-        const antes = compras.map(c => Object.assign({}, P.Store.get('compras', c.id) || c));
-        pagar(compras, f.v, dia, filtro);
-        P.vibrar([20, 40, 20]);
-        sh.fechar();
-        P.UI.toast(nome + ': ' + P.brl(tot) + ' pago (' + f.rotulo + (dia !== P.Dia.hoje() ? ', ' + P.Dia.rotuloCurto(dia) : '') + ')', { acao: { rotulo: 'Desfazer', fn: () => antes.forEach(c => P.Store.put('compras', c)) } });
-      } }, h('span', { class: 'pg-ic' }, P.UI.icone(P.Mesas.ICONE_FORMA[f.v])), f.rotulo)))),
+      elPag),
     { titulo: 'Pagar ' + nome });
   }
   // o que está em aberto, agrupado: por fornecedor (a prazo) e por fatura do cartão (vencimento)
@@ -1711,7 +1795,7 @@
   P.UI.rota('compras/custos', { titulo: 'Custos', tab: 'compras', dono: true, render: telaCustos });
 
   P.Compras = {
-    subnav: subnavCompras, calendario, itensDe, aPagar, doDia, salvar, pagar, excluir, custos, variacoes, NOME_FORMA, cardResultado,
+    subnav: subnavCompras, calendario, itensDe, aPagar, doDia, salvar, pagar, pagarMisto, excluir, custos, variacoes, NOME_FORMA, cardResultado,
     partes, partesAbertas, valorAberto, saidas, textoPartes, contasAPagar, proximaFatura, meioDia, rotuloVence, quandoVence, aPrazoForma,
   };
 })();
