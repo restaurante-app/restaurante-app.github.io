@@ -14,6 +14,8 @@
   const quando = () => { const a = P.agoraISO(); return P.Dia.rotulo(P.Dia.diaOperacional(a)) + '/' + a.slice(0, 4) + ' às ' + P.Dia.hora(a); };
   const pixCobranca = () => String((P.cfg('cobranca') || {}).pix || '').trim(); // Ajustes → Cobrança do fiado
   const pagoDe = d => (d.pago != null ? d.pago : d.baixas.reduce((s, b) => s + b.v, 0));
+  // parte do pagamento que quitou contas anteriores (que já não aparecem no extrato)
+  const foraTxt = b => (b.fora > 0.004 ? ' (' + P.brl(b.fora) + ' quitou contas anteriores)' : '');
   const MAX_PAGS = 10; // na imagem: os mais recentes; os anteriores somados numa linha
   const nomeArq = d => 'extrato-' + P.UI.semAcento(d.nome).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png';
 
@@ -31,7 +33,7 @@
     });
     if (d.baixas.length) {
       L.push('*Pagamentos já feitos* (total ' + P.brl(pagoDe(d)) + ')');
-      d.baixas.forEach(b => L.push('  ' + P.Dia.rotulo(b.dia) + ' · ' + (P.Mesas.NOME_FORMA[b.forma] || b.forma) + ' — ' + P.brl(b.v)));
+      d.baixas.forEach(b => L.push('  ' + P.Dia.rotulo(b.dia) + ' · ' + (P.Mesas.NOME_FORMA[b.forma] || b.forma) + ' — ' + P.brl(b.v) + foraTxt(b)));
       L.push('');
     }
     L.push('*Total em aberto: ' + P.brl(d.total) + '*');
@@ -108,6 +110,7 @@
         y += 44;
         txt(P.Dia.rotulo(b.dia) + ' · ' + (P.Mesas.NOME_FORMA[b.forma] || b.forma), M, y, '500 28px ' + FONTE, COR.tx2);
         txt(P.brl(b.v), W - M, y, '600 28px ' + FONTE, COR.verde, 'right');
+        if (b.fora > 0.004) { y += 36; txt(P.brl(b.fora) + ' quitou contas anteriores', M + 20, y, '500 23px ' + FONTE, COR.tx3); }
       });
       if (resto.length) {
         y += 44;

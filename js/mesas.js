@@ -1333,18 +1333,41 @@
     const baixas = baixasDe(g.k, new Set(porConta.keys()));
     return { nome: g.nome, contas, baixas, pago: P.round(baixas.reduce((t, b) => t + b.v, 0), 2), total: P.round(g.total, 2) };
   }
-  // o que o cliente já pagou do fiado (cada baixa, da mais recente para a mais antiga)
-  // contas (opcional): Set de comanda_id; só conta o que foi pago nelas (ex.: as contas ainda em aberto)
+  // o que o cliente já pagou do fiado: cada abatimento inteiro (o valor que a pessoa deu), do mais
+  // recente ao mais antigo, com as contas em que ele entrou → [{ em, dia, forma, v, partes, fora }]
+  // partes: [{ id (comanda), dia, v, quitou }] · contas (opcional): Set de comanda_id — só os
+  // abatimentos que entraram em alguma delas; fora = o que desse abatimento foi para outras contas
   function baixasDe(k, contas) {
+    const todos = P.Store.all('pagamentos');
+    const emAberto = new Set(todos.filter(p => p.forma === 'FIADO' && !p.recebido_em).map(p => p.comanda_id));
     const m = new Map();
-    P.Store.all('pagamentos').forEach(p => {
+    todos.forEach(p => {
       if (p.forma !== 'FIADO' || !p.recebido_em || P.UI.semAcento(clienteDe(p)) !== k) return;
-      if (contas && !contas.has(p.comanda_id)) return;
-      const x = m.get(p.recebido_em) || { em: p.recebido_em, dia: p.recebido_dia, forma: p.recebido_forma, v: 0 };
-      x.v = P.round(x.v + (+p.valor || 0), 2);
+      const x = m.get(p.recebido_em) || { em: p.recebido_em, dia: p.recebido_dia, forma: p.recebido_forma, v: 0, partes: [], fora: 0, toca: false };
+      const v = +p.valor || 0;
+      x.v = P.round(x.v + v, 2);
+      const c = P.Store.get('comandas', p.comanda_id) || {};
+      const pt = x.partes.find(y => y.id === p.comanda_id);
+      if (pt) pt.v = P.round(pt.v + v, 2);
+      else x.partes.push({ id: p.comanda_id, dia: c.dia_operacional || p.dia_operacional || '', v: P.round(v, 2), quitou: !emAberto.has(p.comanda_id) });
+      if (contas && contas.has(p.comanda_id)) x.toca = true;
+      else if (contas) x.fora = P.round(x.fora + v, 2);
       m.set(p.recebido_em, x);
     });
-    return [...m.values()].sort((a, b) => (a.em < b.em ? 1 : -1));
+    return [...m.values()].filter(x => !contas || x.toca)
+      .map(x => { x.partes.sort((a, b) => (a.dia < b.dia ? -1 : 1)); return x; })
+      .sort((a, b) => (a.em < b.em ? 1 : -1));
+  }
+  // onde entrou o abatimento ("quitou a conta de 01/12 (R$ 100) · R$ 30 na conta de 02/12")
+  const ondeEntrou = b => b.partes.map(pt => (pt.quitou ? 'quitou a conta de ' + P.Dia.rotuloCurto(pt.dia) + ' (' + P.brl(pt.v) + ')'
+    : P.brl(pt.v) + ' na conta de ' + P.Dia.rotuloCurto(pt.dia))).join(' · ');
+  // contas do cliente já pagas por completo (fiado todo recebido), da mais recente para a mais antiga
+  function contasPagas(k) {
+    const todos = P.Store.all('pagamentos').filter(p => p.forma === 'FIADO' && P.UI.semAcento(clienteDe(p)) === k);
+    const abertas = new Set(todos.filter(p => !p.recebido_em).map(p => p.comanda_id));
+    return [...new Set(todos.map(p => p.comanda_id))].filter(id => !abertas.has(id))
+      .map(id => P.Store.get('comandas', id)).filter(Boolean)
+      .sort((a, b) => ((a.dia_operacional || '') < (b.dia_operacional || '') ? 1 : -1));
   }
   // clientes devendo: o fiado em aberto agrupado pelo nome do cliente → [{ k, nome, total, pags }]
   function devedores() {
@@ -1408,23 +1431,28 @@
     const corpo = h('div', { class: 'fia-cli' });
     const nomeDe = () => { const p = P.Store.all('pagamentos').find(x => x.forma === 'FIADO' && P.UI.semAcento(clienteDe(x)) === k); return p ? clienteDe(p) : k; };
     const linha = (rot, val, cls) => h('div', { class: 'fia-it' + (cls ? ' ' + cls : '') }, h('span', null, rot), h('span', null, val));
+    let verPagas = false;
     function desenhar() {
       const g = devedores().find(x => x.k === k);
       const d = g ? extratoFiado(g) : null;
-      const abertas = new Set(g ? contasDe(g) : []);
-      const baixas = g ? d.baixas : [];
-      const antigas = baixasDe(k, new Set(P.Store.all('pagamentos').filter(p => p.forma === 'FIADO' && !abertas.has(p.comanda_id)).map(p => p.comanda_id)));
+      const baixas = baixasDe(k); // todos os abatimentos, cada um com o valor inteiro que a pessoa deu
       const soma = l => P.round(l.reduce((s, b) => s + b.v, 0), 2);
       const pagoTot = soma(baixas);
+      const pagas = contasPagas(k);
       const listaPags = l => h('div', { class: 'rs-itens' }, l.map(b => h('div', { class: 'rs-l' },
         h('span', { class: 'rs-h' }, P.Dia.rotuloCurto(b.dia)),
-        h('span', { class: 'rs-n' }, (NOME_FORMA[b.forma] || b.forma) + (b.em ? ' · ' + P.Dia.hora(b.em) : '')),
+        h('span', { class: 'rs-n' }, (NOME_FORMA[b.forma] || b.forma) + (b.em ? ' · ' + P.Dia.hora(b.em) : ''), h('small', null, ondeEntrou(b))),
         h('span', { class: 'rs-v' }, P.brl(b.v)))));
+      const contaPaga = c => h('div', { class: 'fia-conta fia-paga' },
+        h('div', { class: 'fia-conta-t' }, P.Dia.rotulo(c.dia_operacional) + (c.aberta_em && !semHora(c) ? ' · ' + P.Dia.hora(c.aberta_em) : '') + ' · ' + nomeLocal(c)),
+        itensSomados(c.id).map(i => linha(P.numAuto(i.q) + '× ' + i.nome, P.brl(i.v))),
+        linha('Total da conta', P.brl(+c.total || 0), 'fia-sum'),
+        linha('Paga', '✓', 'fia-menos'));
       corpo.replaceChildren(...[
         h('div', { class: 'fia-topo' },
           h('div', { class: 'fia-nome' }, g ? g.nome : nomeDe()),
           h('div', { class: 'fia-deve' }, h('small', null, g ? 'Deve' : 'Não deve nada'), h('b', null, P.brl(g ? g.total : 0))),
-          h('small', { class: 'fia-sub' }, g ? d.contas.length + (d.contas.length === 1 ? ' conta em aberto' : ' contas em aberto') + (pagoTot ? ' · já pagou ' + P.brl(pagoTot) + ' delas' : '') : 'tudo pago')),
+          h('small', { class: 'fia-sub' }, (g ? d.contas.length + (d.contas.length === 1 ? ' conta em aberto' : ' contas em aberto') : 'tudo pago') + (pagoTot ? ' · já pagou ' + P.brl(pagoTot) + ' no total' : ''))),
         g ? h('div', { class: 'fia-botoes' },
           h('button', { type: 'button', class: 'btn primario', onClick: () => cobrar(g) }, P.UI.icone('upload'), 'Enviar cobrança'),
           h('button', { type: 'button', class: 'btn', onClick: () => receber(g) }, P.UI.icone('dinheiro'), 'Abater um valor')) : null,
@@ -1437,9 +1465,12 @@
           c.pagoNaHora ? linha('Pago na hora', '− ' + P.brl(c.pagoNaHora), 'fia-menos') : null,
           c.fiadoPago ? linha('Já pagou depois', '− ' + P.brl(c.fiadoPago), 'fia-menos') : null,
           linha('Falta desta conta', P.brl(c.deve), 'fia-falta'))) : null,
-        g ? [h('div', { class: 'secao' }, 'Pagamentos destas contas' + (pagoTot ? ' · ' + P.brl(pagoTot) : '')),
-          baixas.length ? listaPags(baixas) : h('div', { class: 'dica' }, 'Ainda não pagou nada destas contas.')] : null,
-        antigas.length ? [h('div', { class: 'secao' }, (g ? 'Antes: contas já pagas · ' : 'Pagamentos já feitos · ') + P.brl(soma(antigas))), listaPags(antigas)] : null,
+        h('div', { class: 'secao' }, 'Pagamentos (abatimentos)' + (pagoTot ? ' · ' + P.brl(pagoTot) : '')),
+        baixas.length ? listaPags(baixas) : h('div', { class: 'dica' }, 'Ainda não pagou nada.'),
+        pagas.length ? (verPagas
+          ? [h('div', { class: 'secao' }, 'Contas já pagas (' + pagas.length + ')'), pagas.map(contaPaga),
+            h('button', { type: 'button', class: 'cp-galeria', onClick: () => { verPagas = false; desenhar(); } }, 'Esconder contas já pagas')]
+          : h('button', { type: 'button', class: 'btn bloco fia-ver-pagas', onClick: () => { verPagas = true; desenhar(); } }, P.UI.icone('relatorio'), 'Ver contas já pagas (' + pagas.length + ')')) : null,
         g ? null : h('a', { class: 'btn bloco', href: '#/mesas/fiado' }, P.UI.icone('voltar'), 'Voltar ao fiado'),
       ].flat(Infinity).filter(x => x != null && x !== false));
     }
@@ -1506,7 +1537,7 @@
   P.UI.rota('mesas/fiado/:k', { titulo: 'Fiado do cliente', tab: 'mesas', render: telaFiadoCliente });
 
   P.Mesas = {
-    linhas, pagamentos, subtotal, totalDe, jaPago, faltaDe, pagarParte, extratoFiado, abertas, rotulo, nomeLocal, canalPeloRelogio, subnavMesas, navDia, fiadoAberto, receberFiado, baixasDe, formasDe, totaisDoDia,
+    linhas, pagamentos, subtotal, totalDe, jaPago, faltaDe, pagarParte, extratoFiado, abertas, rotulo, nomeLocal, canalPeloRelogio, subnavMesas, navDia, fiadoAberto, receberFiado, baixasDe, ondeEntrou, formasDe, totaisDoDia,
     FORMAS, NOME_FORMA, ICONE_FORMA, NOME_CANAL, CAT_DESPESA, NOME_DESP, DESP_FIXA, DESP_DONO, DESP_FORA, FORMAS_DESP, NOME_FORMA_DESP, despVisivel, subDesp,
     SUBTIPOS, NOME_SUBTIPO, competenciaDe, rotuloCompetencia, inicioSemana, novaDespesa, semHora, jaFechada, criarItem, excluirVenda,
     _abrir: abrir, _adicionar: adicionar, _fechar: fechar, _tirar: tirar,

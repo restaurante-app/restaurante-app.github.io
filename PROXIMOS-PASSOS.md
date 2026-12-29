@@ -4,7 +4,8 @@
 
 | O quê | Onde | Estado |
 |---|---|---|
-| App v1.27 (compras: misturar formas de pagamento ao lançar e ao pagar em A pagar; pagar só uma parte) | branch `claude/stoic-bardeen-kpp2gw` | **em revisão** (não muda o `schema.sql`) |
+| App v1.27.1 (fiado: o abatimento aparece inteiro na tela do cliente, no extrato e no relatório do dia; contas já pagas) | branch `claude/stoic-bardeen-kpp2gw` | **em revisão** (não muda o `schema.sql`) |
+| App v1.27 (compras: misturar formas de pagamento ao lançar e ao pagar em A pagar; pagar só uma parte) | `main` | **publicado** (não muda o `schema.sql`) |
 | App v1.26.1 (fiado: Abater qualquer valor) + v1.26 (venda de um dia que já passou; compra a prazo em parcelas) + v1.25 (antes ou depois de contar; salário em 2 vezes) | `main` | **publicado** (não muda o `schema.sql`) |
 | App v1.24.2 (despesa: escolher o dia em que pagou ao lançar e mudar o dia ao editar; vale ou salário com "Conta para" outro mês) | `main` | **publicado** (não muda o `schema.sql`) |
 | App v1.24 (Marmitas em aberto: ficam abertas no dia e "Pago" no fim do dia, sem fiado) | `main` | **publicado** (não muda o `schema.sql`) |
@@ -51,6 +52,12 @@ Sem o passo 1 nada se perde: os botijões ficam no aparelho até o SQL ser rodad
 
 Como funciona por dentro: a conta paga em parte vira dois pagamentos "Fiado" (o recebido, com dia e forma, e o
 que continua em aberto). Nada novo no banco: usa as colunas que já existem.
+
+## O que entrou na v1.27.1 (pedido de 29/12)
+
+| Pedido | No app |
+|---|---|
+| "Bahia Kinha me deu 130 e eu abati 130, mas os 130 não aparecem; o relatório tá estranho" | O abatimento que quitava uma conta e parte de outra aparecia dividido (R$ 100 em "contas já pagas" e R$ 30 em "pagamentos destas contas"). Agora a tela do cliente mostra **Pagamentos (abatimentos)** com o valor inteiro (R$ 130) e onde entrou ("quitou a conta de 20/12 (R$ 100) · R$ 30 na conta de 22/12"); botão **Ver contas já pagas** com o que foi consumido nelas. O extrato de cobrança mostra o pagamento inteiro ("R$ 130 (R$ 100 quitou contas anteriores)") e o relatório do dia mostra "Bahia Kinha · R$ 130 · Pix (vendido 20/12, 22/12)" numa linha só. Nenhum dado mudou: só a forma de mostrar |
 
 ## O que entrou na v1.27 (pedido de 29/12)
 
