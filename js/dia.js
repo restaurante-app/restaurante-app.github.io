@@ -23,6 +23,22 @@
     return [...m.values()];
   }
 
+  // fiado recebido: cada abatimento inteiro (o que a pessoa deu de uma vez), mesmo que tenha
+  // entrado em mais de uma conta → [{ nome, dia, forma, v, vendido: [dias] }]
+  function porAbatimento(lista) {
+    const m = new Map();
+    lista.forEach(x => {
+      const nome = x.c.cliente || P.Mesas.rotulo(x.c);
+      const k = P.UI.semAcento(nome) + '|' + x.p.recebido_em;
+      const g = m.get(k) || { nome, dia: x.p.recebido_dia, forma: x.p.recebido_forma, v: 0, vendido: [] };
+      g.v = P.round(g.v + (+x.p.valor || 0), 2);
+      if (!g.vendido.includes(x.p.dia_operacional)) g.vendido.push(x.p.dia_operacional);
+      g.vendido.sort();
+      m.set(k, g);
+    });
+    return [...m.values()];
+  }
+
   function subnavDia(ativo) {
     return P.UI.subnav([{ id: 'dia', rota: 'dia', rotulo: 'Dia' }, { id: 'periodo', rota: 'periodo', rotulo: 'Período' }], ativo);
   }
@@ -163,7 +179,7 @@
       porConta(r.fiadoDado).map(g => h('div', { class: 'rl-ctrl' }, quando(g.dia) + (g.c.cliente || P.Mesas.rotulo(g.c)) + ' · ' + P.brl(g.v) +
         (g.rec >= g.v - 0.004 ? ' · já recebido' : g.rec ? ' · ' + P.brl(g.rec) + ' já recebido' : ''))),
       linhaV('Fiado recebido', P.brl(r.fiadoRecebidoTotal)),
-      r.fiadoRecebido.map(x => h('div', { class: 'rl-ctrl' }, (varios ? P.Dia.rotuloCurto(x.p.recebido_dia) + ' · ' : '') + (x.c.cliente || P.Mesas.rotulo(x.c)) + ' · ' + P.brl(x.p.valor) + ' · ' + (P.Mesas.NOME_FORMA[x.p.recebido_forma] || '') + ' (vendido ' + P.Dia.rotuloCurto(x.p.dia_operacional) + ')'))));
+      porAbatimento(r.fiadoRecebido).map(g => h('div', { class: 'rl-ctrl' }, (varios ? P.Dia.rotuloCurto(g.dia) + ' · ' : '') + g.nome + ' · ' + P.brl(g.v) + ' · ' + (P.Mesas.NOME_FORMA[g.forma] || '') + ' (vendido ' + g.vendido.map(P.Dia.rotuloCurto).join(', ') + ')'))));
 
     const de = dias[0], ate = dias[dias.length - 1];
     out.push(secao('Gás' + (r.gasDesp ? ' · ' + P.brl(r.gasDesp) : ''),
